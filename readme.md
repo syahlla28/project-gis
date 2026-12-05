@@ -1,58 +1,109 @@
-# WebGIS Fasilitas Kesehatan Kota Pekanbaru
+# WebGIS Fasilitas Kesehatan Pekanbaru
 
-Aplikasi WebGIS interaktif berbasis **OpenLayers + Vite + Supabase (PostgreSQL/PostGIS)** untuk pemetaan, monitoring dashboard per wilayah, manajemen data spasial, dan analisis spasial fasilitas kesehatan (Rumah Sakit, Klinik, dan Apotek) di Kota Pekanbaru.
+WebGIS untuk memetakan sebaran Rumah Sakit, Klinik, dan Apotek di Kota Pekanbaru beserta jaringan jalan dan Zona Kecamatan. Proyek ini dibuat dengan JavaScript (Vite + OpenLayers) dan terhubung ke database Supabase (PostgreSQL/PostGIS).
 
-## Fitur Utama
+## Apa saja yang ada di web ini?
 
-1. **Peta Interaktif & Simbologi Berbeda per Kategori**
-   - Ikon pin kustom berbeda untuk **Rumah Sakit** (merah), **Klinik** (biru), dan **Apotek** (hijau).
-   - **Jumlah live pada setiap checkbox** (layer data dan kategori fasilitas) yang menyesuaikan filter aktif.
-   - **Filter Pencarian & Per Wilayah**: cari berdasarkan nama/alamat/kecamatan, filter per Kecamatan, filter rating bintang minimal, dan jam operasional.
-   - **Popup Detail Lengkap**: rating bintang (`★`) & jumlah ulasan, kelas RS, penjelasan tempat, alamat, telepon, kapasitas, kelengkapan, jarak jalan utama, foto, serta tombol **Buka Google Maps** & **Petunjuk Arah**.
-   - **Zona Kecamatan** (`spatial_polygon`) menggantikan istilah Zona Layanan dengan popup skor komposit dan 5 bar parameter (skala 1–5).
+### 1. Halaman Peta (`#map`)
+- **Ikon berbeda per kategori**: Rumah Sakit (merah), Klinik (biru), dan Apotek (hijau).
+- **Filter & jumlah data**: setiap checkbox layer dan kategori langsung menampilkan jumlah data yang aktif. Bisa juga difilter per Kecamatan, rating minimal, jam layanan, atau dicari lewat kolom pencarian.
+- **Kartu detail lokasi**: klik titik mana saja di peta untuk langsung zoom dan melihat rating bintang (`★`), kelas/tipe, alamat, telepon, penjelasan singkat, foto lokasi, serta tombol **Buka Google Maps** dan **Petunjuk Arah**.
+- **Zona Kecamatan**: poligon area diberi warna otomatis sesuai skor layanannya (Tinggi, Sedang, Rendah) dan menampilkan rincian 5 parameter penilaian saat diklik.
 
-2. **Analisis Spasial**
-   - **Clustering Spasial** (`ol/source/Cluster`): pengelompokan dinamis titik fasilitas dengan slider radius klaster dan popup rincian anggota klaster.
-   - **Klasifikasi Zona Kecamatan**: pewarnaan koroplet otomatis (Tinggi ≥ 70, Sedang 50–69, Rendah < 50) berdasarkan 5 parameter layanan kesehatan dan aksesibilitas jalan.
-   - **Rekomendasi Spasial**:
-     - Klik titik mana saja di peta (atau gunakan GPS perangkat) untuk menemukan **Top 5 fasilitas terdekat & terbaik** berdasarkan pembobotan jarak Haversine (45%), rating bintang (25%), kelengkapan/kapasitas (20%), dan layanan 24 jam (10%).
-     - Analisis otomatis **Prioritas Pengembangan Wilayah** bagi kecamatan yang minim fasilitas atau belum memiliki RS 24 jam.
+### 2. Analisis Spasial (di sidebar Peta)
+- **Clustering**: menggabungkan titik-titik yang berdekatan jadi satu lingkaran angka. Radius pengelompokan bisa diatur lewat slider.
+- **Klasifikasi Zona Kecamatan**: menghitung skor wilayah (0–100) dari jumlah & keragaman faskes, ketersediaan RS 24 jam, rata-rata rating, kelengkapan layanan, dan akses jalan.
+- **Rekomendasi Faskes**: klik tombol **Pilih Titik di Peta** (atau **Lokasi Saya**), lalu web akan mencarikan 5 fasilitas terdekat dengan skor gabungan terbaik (jarak, rating, kelengkapan layanan, dan jam buka).
 
-3. **Dashboard Per Wilayah (`#dashboard`)**
-   - Kartu KPI total fasilitas, RS (+ rata-rata bintang), Klinik, Apotek, Zona Kecamatan, dan panjang ruas jalan.
-   - Grafik donat proporsi kategori & grafik batang bertumpuk per kecamatan (klik batang kecamatan untuk langsung memusatkan peta).
-   - Kartu klasifikasi Zona Kecamatan, tabel peringkat RS/fasilitas terbaik, rekomendasi prioritas wilayah, dan ringkasan kondisi jalan.
+### 3. Halaman Dashboard (`#dashboard`)
+- Menampilkan ringkasan angka total faskes, rata-rata rating RS, grafik komposisi kategori, dan grafik sebaran per kecamatan.
+- Klik salah satu batang kecamatan untuk langsung melompat ke wilayah tersebut di peta.
+- Ada tabel peringkat RS/fasilitas rating tertinggi (dengan tombol **Peta** dan **Maps**) serta daftar kecamatan yang masih perlu penambahan fasilitas.
 
-4. **Kelola Data (`#manage`)**
-   - CRUD penuh untuk `spatial_point` (Fasilitas), `spatial_polyline` (Jalan), dan `spatial_polygon` (Zona Kecamatan), termasuk input rating, kecamatan, alamat, deskripsi, link Google Maps, upload foto ke Supabase Storage, dan gambar geometri langsung di peta (EWKT `SRID=4326`).
+### 4. Halaman Kelola Data (`#manage`)
+- Tambah, edit, cari, dan hapus data untuk tabel **Fasilitas**, **Jalan**, dan **Zona Kecamatan**.
+- Bisa menggambar titik, garis, atau poligon langsung di peta sampingnya, lalu disimpan ke Supabase.
 
 ---
 
-## Konfigurasi Supabase & Migrasi Skema
+## Struktur File
 
-1. Salin `.env.example` menjadi `.env.local` lalu isi:
-   - `VITE_SUPABASE_URL` — Project URL Supabase (`https://<project-ref>.supabase.co`)
-   - `VITE_SUPABASE_ANON_KEY` — Publishable key (`sb_publishable_...`) atau anon key
-   - `VITE_SUPABASE_STORAGE_BUCKET` — Nama bucket Storage publik untuk unggah foto (mis. `facility-photos`)
-2. Jalankan skrip migrasi [supabase_migration.sql](./supabase_migration.sql) di **Supabase SQL Editor** untuk menambahkan kolom baru:
-   - `spatial_point`: `kecamatan`, `alamat`, `deskripsi`, `telepon`, `rating`, `jumlah_ulasan`, `kelas_rs`, `link_gmaps`
-   - `spatial_polygon`: `kecamatan`, `deskripsi` (serta mengisi `nama_area` & label `Zona Kecamatan`)
-   - `spatial_polyline`: `kecamatan`
-   - Index B-tree & GIST untuk performa query.
-3. *(Opsional untuk unggah foto)* Di menu **Storage** Supabase, buat bucket baru bernama `facility-photos` dan aktifkan **Public bucket**.
+| File / Folder | Isinya |
+| --- | --- |
+| `index.html` | Struktur halaman Beranda, Peta, Dashboard, Kelola Data, dan Tentang |
+| `main.js` | Pengaturan peta OpenLayers, ambil data dari Supabase, filter, pencarian, dan kartu detail |
+| `dashboard.js` | Pengolahan angka, grafik, tabel peringkat, dan rekomendasi wilayah di halaman Dashboard |
+| `analysis.js` | Perhitungan klasifikasi Zona Kecamatan, ringkasan per wilayah, dan rekomendasi fasilitas terdekat |
+| `icons.js` | Desain ikon pin Rumah Sakit/Klinik/Apotek, gaya klaster, dan pewarnaan zona |
+| `management.js` | Logika tabel CRUD, form edit/tambah, gambar geometri di peta, dan upload foto |
+| `style.css` | Tampilan halaman dan layout responsif untuk desktop maupun HP |
+| `public/images/` | 37 foto fasilitas hasil survei lapangan |
+| `supabase_migration.sql` | Script SQL untuk menambah kolom baru (`kecamatan`, `rating`, `alamat`, `deskripsi`, `link_gmaps`, dll.) |
+| `.env.example` | Contoh file konfigurasi Supabase |
 
 ---
 
-## Menjalankan Aplikasi
+## Cara Menjalankan di Laptop Sendiri
 
-```sh
-npm install
-npm start
-```
+Pastikan sudah menginstal **Node.js** terlebih dahulu.
 
-Build produksi:
+1. **Clone repository dan install library**
+   ```sh
+   git clone https://github.com/syahlla28/project-gis.git
+   cd project-gis
+   npm install
+   ```
+
+2. **Buat file `.env.local`**
+   Salin `.env.example` lalu ubah namanya menjadi `.env.local`, kemudian isi dengan URL dan key dari dashboard Supabase project kelompok:
+   ```env
+   VITE_SUPABASE_URL=https://xxxx.supabase.co
+   VITE_SUPABASE_ANON_KEY=sb_publishable_xxxx
+   VITE_SUPABASE_STORAGE_BUCKET=facility-photos
+   VITE_SPATIAL_POINT_GEOMETRY_COLUMN=geom
+   VITE_SPATIAL_POLYLINE_GEOMETRY_COLUMN=geom
+   VITE_SPATIAL_POLYGON_GEOMETRY_COLUMN=geom
+   ```
+   > File `.env.local` sengaja tidak di-upload ke GitHub (diabaikan oleh `.gitignore`) supaya key project tidak tersebar ke publik. Minta isi key-nya ke pemilik project Supabase jika belum punya.
+
+3. **Jalankan server lokal**
+   ```sh
+   npm start
+   ```
+   Setelah itu buka browser ke `http://localhost:5173`. (Setiap kali mengubah isi `.env.local`, matikan lalu jalankan ulang `npm start`.)
+
+---
+
+## Catatan Setup Supabase (Kalau Pindah ke Project Baru)
+
+Jika memakai project Supabase yang sudah berjalan sekarang, database dan isinya sudah siap dipakai. Namun jika suatu saat membuat project Supabase baru dari awal:
+
+1. **Migrasi kolom tabel**  
+   Buka **SQL Editor** di Supabase, lalu jalankan isi file [supabase_migration.sql](./supabase_migration.sql) untuk menambahkan kolom `kecamatan`, `alamat`, `deskripsi`, `telepon`, `rating`, `jumlah_ulasan`, `kelas_rs`, dan `link_gmaps`.
+
+2. **Bucket Storage untuk upload foto baru**  
+   37 foto survei awal sudah langsung terbaca dari folder `public/images/`. Supaya fitur upload foto baru di halaman **Kelola Data** juga jalan:
+   - Buka menu **Storage** di Supabase → klik **+ New bucket**.
+   - Beri nama **`facility-photos`** dan centang **Public bucket**.
+   - Jalankan query berikut di **SQL Editor** agar aplikasi bisa membaca dan mengunggah gambar ke bucket tersebut:
+     ```sql
+     CREATE POLICY "Public read facility-photos"
+     ON storage.objects FOR SELECT
+     TO anon, authenticated
+     USING (bucket_id = 'facility-photos');
+
+     CREATE POLICY "Allow upload facility-photos"
+     ON storage.objects FOR INSERT
+     TO anon, authenticated
+     WITH CHECK (bucket_id = 'facility-photos');
+     ```
+
+---
+
+## Build untuk Hosting / Deploy
 
 ```sh
 npm run build
 npm run serve
 ```
+Hasil build siap pakai akan masuk ke folder `dist/`.

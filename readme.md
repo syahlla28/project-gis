@@ -1,53 +1,56 @@
-# WebGIS Fasilitas Kesehatan
+# WebGIS Fasilitas Kesehatan Kota Pekanbaru
 
-## Konfigurasi Supabase
+Aplikasi WebGIS interaktif berbasis **OpenLayers + Vite + Supabase (PostgreSQL/PostGIS)** untuk pemetaan, monitoring dashboard per wilayah, manajemen data spasial, dan analisis spasial fasilitas kesehatan (Rumah Sakit, Klinik, dan Apotek) di Kota Pekanbaru.
 
-1. Salin `.env.example` menjadi `.env.local`.
-2. Isi `VITE_SUPABASE_URL` dengan Project URL Supabase dan `VITE_SUPABASE_ANON_KEY` dengan publishable key (atau anon key lama).
-3. Isi `VITE_SUPABASE_STORAGE_BUCKET` dengan nama bucket Storage publik yang disiapkan untuk foto fasilitas. Pengaturan ini hanya diperlukan untuk unggah foto.
-4. Jika nama kolom geometri bukan `geom`, ubah variabel geometri untuk tabel terkait.
-5. Jalankan `npm start`. Setelah mengubah file env, mulai ulang server Vite.
+## Fitur Utama
 
-Frontend mengambil kolom berikut dari tabel Supabase:
+1. **Peta Interaktif & Simbologi Berbeda per Kategori**
+   - Ikon pin kustom berbeda untuk **Rumah Sakit** (merah), **Klinik** (biru), dan **Apotek** (hijau).
+   - **Jumlah live pada setiap checkbox** (layer data dan kategori fasilitas) yang menyesuaikan filter aktif.
+   - **Filter Pencarian & Per Wilayah**: cari berdasarkan nama/alamat/kecamatan, filter per Kecamatan, filter rating bintang minimal, dan jam operasional.
+   - **Popup Detail Lengkap**: rating bintang (`★`) & jumlah ulasan, kelas RS, penjelasan tempat, alamat, telepon, kapasitas, kelengkapan, jarak jalan utama, foto, serta tombol **Buka Google Maps** & **Petunjuk Arah**.
+   - **Zona Kecamatan** (`spatial_polygon`) menggantikan istilah Zona Layanan dengan popup skor komposit dan 5 bar parameter (skala 1–5).
 
-- `spatial_point`: `gid`, `source_id`, `nama`, `jenis_fasilitas`, `kapasitas_pelayanan`, `jam_operasional`, `kelengkapan_layanan`, `jarak_jalan_utama`, `foto`, dan kolom geometri.
-- `spatial_polyline`: key internal `id` pada project Supabase yang diuji (atau `gid` bila tabel sudah memakai nama tersebut), `source_id`, `nama`, `nama_jalan`, `kelas_jalan`, `kondisi`, `panjang_km_survei`, `aksesibilitas`, dan kolom geometri.
-- `spatial_polygon`: `gid`, `source_id`, `nama`, `nama_area`, `zona`, `radius_m_survei`, `luas_ha_survei`, `rentang_jarak`, `jumlah_fasilitas_survei`, dan kolom geometri.
+2. **Analisis Spasial**
+   - **Clustering Spasial** (`ol/source/Cluster`): pengelompokan dinamis titik fasilitas dengan slider radius klaster dan popup rincian anggota klaster.
+   - **Klasifikasi Zona Kecamatan**: pewarnaan koroplet otomatis (Tinggi ≥ 70, Sedang 50–69, Rendah < 50) berdasarkan 5 parameter layanan kesehatan dan aksesibilitas jalan.
+   - **Rekomendasi Spasial**:
+     - Klik titik mana saja di peta (atau gunakan GPS perangkat) untuk menemukan **Top 5 fasilitas terdekat & terbaik** berdasarkan pembobotan jarak Haversine (45%), rating bintang (25%), kelengkapan/kapasitas (20%), dan layanan 24 jam (10%).
+     - Analisis otomatis **Prioritas Pengembangan Wilayah** bagi kecamatan yang minim fasilitas atau belum memiliki RS 24 jam.
 
-Setiap tabel harus memiliki kolom geometri PostGIS yang dapat dibaca sebagai GeoJSON (default: `geom`) dalam koordinat EPSG:4326. Jika API mengembalikan geometri dalam format lain, sajikan GeoJSON dari view/RPC yang sesuai. Status pemuatan/error tiap tabel ditampilkan pada halaman peta.
+3. **Dashboard Per Wilayah (`#dashboard`)**
+   - Kartu KPI total fasilitas, RS (+ rata-rata bintang), Klinik, Apotek, Zona Kecamatan, dan panjang ruas jalan.
+   - Grafik donat proporsi kategori & grafik batang bertumpuk per kecamatan (klik batang kecamatan untuk langsung memusatkan peta).
+   - Kartu klasifikasi Zona Kecamatan, tabel peringkat RS/fasilitas terbaik, rekomendasi prioritas wilayah, dan ringkasan kondisi jalan.
 
-## Navigasi dan manajemen data
+4. **Kelola Data (`#manage`)**
+   - CRUD penuh untuk `spatial_point` (Fasilitas), `spatial_polyline` (Jalan), dan `spatial_polygon` (Zona Kecamatan), termasuk input rating, kecamatan, alamat, deskripsi, link Google Maps, upload foto ke Supabase Storage, dan gambar geometri langsung di peta (EWKT `SRID=4326`).
 
-Header menyediakan halaman Beranda, Peta, Kelola Data, dan Tentang. Halaman Kelola Data menyediakan tab fasilitas (point), jalan (LineString), dan area/zona (Polygon), pencarian, pagination, tambah, edit, hapus dengan konfirmasi, serta **Peta** untuk memusatkan objek pada map. Form memilih/menggambar geometri pada peta yang sama; titik memakai klik, sedangkan garis dan polygon diselesaikan dengan klik ganda. Perubahan berhasil ditulis ke Supabase sebelum sumber layer peta dan tabel dimuat ulang. Key internal dibaca dari konfigurasi tabel (`gid`, atau `id` untuk `spatial_polyline` pada project yang diuji); `source_id` bukan key CRUD.
+---
 
-Geometri ditulis sebagai EWKT `SRID=4326;...` melalui PostgREST sehingga input PostGIS dapat mengonversi geometri secara eksplisit; aplikasi tidak mengirim objek GeoJSON mentah ke kolom geometry. Tidak ada perubahan skema atau fungsi SQL yang diperlukan selama kolom `geom` bertipe PostGIS dan menerima input EWKT.
+## Konfigurasi Supabase & Migrasi Skema
 
-Foto fasilitas diunggah sebagai file ke bucket Storage yang dikonfigurasi, lalu URL publiknya disimpan pada kolom `foto`. Foto lama dipertahankan ketika edit tanpa memilih file baru. Bucket perlu disiapkan sebagai public agar URL gambar yang disimpan dapat dibaca oleh peta.
+1. Salin `.env.example` menjadi `.env.local` lalu isi:
+   - `VITE_SUPABASE_URL` — Project URL Supabase (`https://<project-ref>.supabase.co`)
+   - `VITE_SUPABASE_ANON_KEY` — Publishable key (`sb_publishable_...`) atau anon key
+   - `VITE_SUPABASE_STORAGE_BUCKET` — Nama bucket Storage publik untuk unggah foto (mis. `facility-photos`)
+2. Jalankan skrip migrasi [supabase_migration.sql](./supabase_migration.sql) di **Supabase SQL Editor** untuk menambahkan kolom baru:
+   - `spatial_point`: `kecamatan`, `alamat`, `deskripsi`, `telepon`, `rating`, `jumlah_ulasan`, `kelas_rs`, `link_gmaps`
+   - `spatial_polygon`: `kecamatan`, `deskripsi` (serta mengisi `nama_area` & label `Zona Kecamatan`)
+   - `spatial_polyline`: `kecamatan`
+   - Index B-tree & GIST untuk performa query.
+3. *(Opsional untuk unggah foto)* Di menu **Storage** Supabase, buat bucket baru bernama `facility-photos` dan aktifkan **Public bucket**.
 
-## Izin dan keamanan Supabase
+---
 
-Aplikasi hanya memakai publishable/anon key di browser; jangan masukkan `service_role` atau password database ke file frontend. Supabase RLS harus mengizinkan operasi SELECT, INSERT, UPDATE, dan DELETE yang memang dibutuhkan pada tiga tabel. Operasi upload juga memerlukan kebijakan Storage yang sesuai pada bucket; kebijakan baca harus cocok dengan jenis bucket. Jangan membuka akses tulis ke `anon` secara luas hanya untuk membuat CRUD berjalan. Jika kebijakan RLS/Storage belum mengizinkan operasi, aplikasi menampilkan error dari Supabase—konfigurasikan izin terbatas atau tambahkan autentikasi sebelum dipakai oleh pengguna. Tidak ada kebijakan keamanan yang diubah otomatis oleh aplikasi.
-
-## Catatan implementasi
-
-| Komponen | Status | Catatan |
-| --- | --- | --- |
-| Header dan halaman | Diimplementasikan | Navigasi responsif Beranda, Peta, Kelola Data, dan Tentang. |
-| Peta OpenLayers | Diimplementasikan | Basemap, point, polyline, polygon, filter fasilitas, popup, dan pemusatan objek dari tabel. |
-| CRUD Supabase | Diimplementasikan | PostgREST menggunakan `gid` sebagai key; keberhasilan operasi bergantung pada skema, izin RLS, dan format output geometri di project Supabase. Belum diverifikasi terhadap project live. |
-| Drawing geometri | Diimplementasikan | Point, LineString, dan Polygon ditulis sebagai EWKT ber-SRID 4326. |
-| Foto fasilitas | Memerlukan konfigurasi project | Memerlukan nama bucket dan izin Storage yang sesuai; key service tidak digunakan. |
-
-Jangan masukkan `service_role` / secret key ke `.env.local` untuk aplikasi frontend. Variabel `VITE_*` masuk ke bundle browser dan dapat dibaca pengguna. Jika akses yang diperlukan tidak aman diberikan ke browser, pindahkan operasi tersebut ke backend/server tepercaya.
-
-## Menjalankan aplikasi
+## Menjalankan Aplikasi
 
 ```sh
 npm install
 npm start
 ```
 
-Build untuk deployment:
+Build produksi:
 
 ```sh
 npm run build

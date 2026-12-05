@@ -5,14 +5,17 @@ import { Vector as VectorSource } from 'ol/source.js';
 import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style.js';
 import {
   databaseLayers,
+  focusFeatureOnMap,
   getSafeImageUrl,
   getSupabaseConfig,
   initialDataLoad,
   map,
   reloadTable,
-  showFeature,
+  tableColumnsDetected,
   tableConfigs,
 } from './main.js';
+import { getGoogleMapsUrl } from './analysis.js';
+import { createRatingBadge } from './icons.js';
 
 const pageSize = 10;
 const geometryTypes = {
@@ -20,62 +23,105 @@ const geometryTypes = {
   spatial_polyline: 'LineString',
   spatial_polygon: 'Polygon',
 };
+
+const KECAMATAN_SUGGESTIONS = [
+  'Binawidya',
+  'Bukit Raya',
+  'Kulim',
+  'Lima Puluh',
+  'Marpoyan Damai',
+  'Payung Sekaki',
+  'Pekanbaru Kota',
+  'Rumbai',
+  'Rumbai Barat',
+  'Rumbai Pesisir',
+  'Rumbai Timur',
+  'Sail',
+  'Senapelan',
+  'Sukajadi',
+  'Tenayan Raya',
+  'Tuah Madani',
+];
+
 const fieldConfigs = {
   spatial_point: [
-    { name: 'nama', label: 'Nama', required: true },
+    { name: 'nama', label: 'Nama fasilitas', required: true },
     {
       name: 'jenis_fasilitas',
       label: 'Jenis fasilitas',
       required: true,
-      options: ['Apotek', 'Rumah Sakit', 'Klinik'],
+      options: ['Rumah Sakit', 'Klinik', 'Apotek'],
     },
-    { name: 'kapasitas_pelayanan', label: 'Kapasitas pelayanan' },
-    { name: 'jam_operasional', label: 'Jam operasional' },
-    { name: 'kelengkapan_layanan', label: 'Kelengkapan layanan', multiline: true },
+    { name: 'kecamatan', label: 'Kecamatan / Wilayah', options: KECAMATAN_SUGGESTIONS, allowCustom: true },
+    { name: 'kelas_rs', label: 'Kelas / Tipe (mis. RS Tipe B, Klinik Pratama)' },
+    { name: 'rating', label: 'Rating Bintang (0–5)', numeric: true, max: 5, step: '0.1' },
+    { name: 'jumlah_ulasan', label: 'Jumlah ulasan', numeric: true, integer: true },
+    {
+      name: 'kapasitas_pelayanan',
+      label: 'Kapasitas pelayanan',
+      options: ['Tinggi', 'Sedang', 'Rendah'],
+    },
+    {
+      name: 'jam_operasional',
+      label: 'Jam operasional',
+      options: ['24 Jam', 'Normal', 'Terbatas'],
+    },
+    {
+      name: 'kelengkapan_layanan',
+      label: 'Kelengkapan layanan',
+      options: ['Lengkap', 'Sedang', 'Dasar'],
+    },
     { name: 'jarak_jalan_utama', label: 'Jarak ke jalan utama (meter)', numeric: true },
-    { name: 'foto', label: 'Foto fasilitas', file: true },
+    { name: 'telepon', label: 'Nomor telepon' },
+    { name: 'alamat', label: 'Alamat lengkap', fullWidth: true },
+    { name: 'deskripsi', label: 'Penjelasan / Deskripsi tempat', multiline: true, fullWidth: true },
+    { name: 'link_gmaps', label: 'Link Google Maps (opsional — otomatis jika kosong)', fullWidth: true },
+    { name: 'foto', label: 'Foto fasilitas', file: true, fullWidth: true },
   ],
   spatial_polyline: [
-    { name: 'nama', label: 'Nama', required: true },
+    { name: 'nama', label: 'Kode / Nama survei', required: true },
     { name: 'nama_jalan', label: 'Nama jalan', required: true },
-    { name: 'kelas_jalan', label: 'Kelas jalan' },
-    { name: 'kondisi', label: 'Kondisi' },
+    { name: 'kecamatan', label: 'Kecamatan', options: KECAMATAN_SUGGESTIONS, allowCustom: true },
+    { name: 'kelas_jalan', label: 'Kelas jalan', options: ['Arteri', 'Kolektor', 'Lokal'] },
+    { name: 'kondisi', label: 'Kondisi', options: ['Baik', 'Sedang', 'Rusak'] },
     { name: 'panjang_km_survei', label: 'Panjang jalan (km)', numeric: true },
-    { name: 'aksesibilitas', label: 'Aksesibilitas' },
+    { name: 'aksesibilitas', label: 'Aksesibilitas', options: ['Tinggi', 'Sedang', 'Rendah'] },
   ],
   spatial_polygon: [
-    { name: 'nama', label: 'Nama', required: true },
-    { name: 'nama_area', label: 'Nama area' },
-    { name: 'zona', label: 'Zona' },
+    { name: 'nama', label: 'Kode area', required: true },
+    { name: 'nama_area', label: 'Nama Zona Kecamatan', required: true },
+    { name: 'kecamatan', label: 'Kecamatan', options: KECAMATAN_SUGGESTIONS, allowCustom: true },
+    { name: 'zona', label: 'Label zona (mis. Zona Kecamatan)' },
     { name: 'radius_m_survei', label: 'Radius survei (meter)', numeric: true },
     { name: 'luas_ha_survei', label: 'Luas survei (ha)', numeric: true },
     { name: 'rentang_jarak', label: 'Rentang jarak' },
-    { name: 'jumlah_fasilitas_survei', label: 'Jumlah fasilitas survei', numeric: true },
+    { name: 'jumlah_fasilitas_survei', label: 'Jumlah fasilitas survei', numeric: true, integer: true },
+    { name: 'deskripsi', label: 'Penjelasan zona kecamatan', multiline: true, fullWidth: true },
   ],
 };
+
 const displayColumns = {
   spatial_point: [
     ['nama', 'Nama'],
     ['jenis_fasilitas', 'Jenis'],
-    ['kapasitas_pelayanan', 'Kapasitas'],
-    ['jam_operasional', 'Jam operasional'],
-    ['foto', 'Foto'],
+    ['_kecamatan', 'Kecamatan'],
+    ['_rating', 'Rating'],
+    ['jam_operasional', 'Jam'],
   ],
   spatial_polyline: [
-    ['nama', 'Nama'],
     ['nama_jalan', 'Nama jalan'],
+    ['_kecamatan', 'Kecamatan'],
     ['kelas_jalan', 'Kelas'],
     ['kondisi', 'Kondisi'],
     ['panjang_km_survei', 'Panjang (km)'],
     ['aksesibilitas', 'Aksesibilitas'],
   ],
   spatial_polygon: [
-    ['nama', 'Nama'],
-    ['nama_area', 'Nama area'],
-    ['zona', 'Zona'],
+    ['_displayName', 'Zona Kecamatan'],
+    ['_kecamatan', 'Kecamatan'],
     ['radius_m_survei', 'Radius (m)'],
     ['luas_ha_survei', 'Luas (ha)'],
-    ['jumlah_fasilitas_survei', 'Jumlah fasilitas'],
+    ['jumlah_fasilitas_survei', 'Faskes Survei'],
   ],
 };
 
@@ -114,6 +160,7 @@ const drawLayer = new VectorLayer({
     fill: new Fill({ color: 'rgba(24, 169, 153, 0.18)' }),
     stroke: new Stroke({ color: '#087e75', width: 3, lineDash: [8, 5] }),
   }),
+  zIndex: 50,
 });
 map.addLayer(drawLayer);
 
@@ -147,17 +194,17 @@ function featureRows() {
     .sort((left, right) => String(left.properties[currentConfig().idColumn]).localeCompare(
       String(right.properties[currentConfig().idColumn]),
       undefined,
-      {
-        numeric: true,
-      },
+      { numeric: true },
     ));
 }
 
 function getFilteredRows() {
   const query = searchTerm.toLocaleLowerCase('id');
   return featureRows().filter(({ properties }) => (
-    !query || currentConfig().fields.some((field) => (
-      String(properties[field] ?? '').toLocaleLowerCase('id').includes(query)
+    !query || Object.entries(properties).some(([k, v]) => (
+      k !== 'geometry' &&
+      !k.startsWith('_analysis') &&
+      String(v ?? '').toLocaleLowerCase('id').includes(query)
     ))
   ));
 }
@@ -199,18 +246,8 @@ function renderTable() {
     const row = document.createElement('tr');
     for (const [field] of columns) {
       const cell = document.createElement('td');
-      if (field === 'foto' && properties.foto) {
-        const imageUrl = getSafeImageUrl(properties.foto);
-        if (imageUrl) {
-          const image = document.createElement('img');
-          image.src = imageUrl;
-          image.alt = `Foto ${properties.nama || 'fasilitas'}`;
-          image.loading = 'lazy';
-          image.className = 'table-photo';
-          cell.append(image);
-        } else {
-          cell.textContent = 'URL foto tidak valid';
-        }
+      if (field === '_rating') {
+        cell.append(createRatingBadge(properties._rating));
       } else {
         cell.textContent = String(properties[field] ?? '—');
       }
@@ -221,6 +258,20 @@ function renderTable() {
     actions.className = 'row-actions';
     actions.append(
       createButton('Peta', 'view', 'button button-small button-secondary'),
+    );
+    if (activeTable === 'spatial_point') {
+      const gmapsUrl = getGoogleMapsUrl(feature);
+      if (gmapsUrl) {
+        const link = document.createElement('a');
+        link.href = gmapsUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'button button-small button-secondary';
+        link.textContent = 'Maps ↗';
+        actions.append(link);
+      }
+    }
+    actions.append(
       createButton('Edit', 'edit', 'button button-small button-secondary'),
       createButton('Hapus', 'delete', 'button button-small button-danger'),
     );
@@ -244,41 +295,37 @@ function findFeature(gid) {
   ));
 }
 
-function focusFeature(feature) {
-  const geometry = feature.getGeometry();
-  if (!geometry) return;
-  const extent = geometry.getExtent();
-  const size = map.getSize();
-  if (!size) return;
-
-  window.location.hash = '#map';
-  requestAnimationFrame(() => {
-    map.updateSize();
-    if (geometry.getType() === 'Point') {
-      map.getView().animate({ center: geometry.getCoordinates(), zoom: 16, duration: 450 });
-    } else {
-      map.getView().fit(extent, { size: map.getSize(), padding: [40, 40, 40, 40], maxZoom: 16, duration: 450 });
-    }
-    showFeature(feature, geometry.getFirstCoordinate());
-  });
-}
-
 function createField(field, value = '') {
   const wrapper = document.createElement('label');
-  wrapper.className = 'form-field';
+  wrapper.className = `form-field${field.fullWidth ? ' is-full' : ''}`;
   const label = document.createElement('span');
   label.textContent = field.label;
   wrapper.append(label);
 
   let input;
-  if (field.options) {
+  if (field.options && field.allowCustom) {
+    const listId = `datalist-${activeTable}-${field.name}`;
+    input = document.createElement('input');
+    input.type = 'text';
+    input.setAttribute('list', listId);
+    input.value = value ?? '';
+    const datalist = document.createElement('datalist');
+    datalist.id = listId;
+    field.options.forEach((option) => {
+      const item = document.createElement('option');
+      item.value = option;
+      datalist.append(item);
+    });
+    wrapper.append(datalist);
+  } else if (field.options) {
     input = document.createElement('select');
-    input.required = Boolean(field.required);
     const placeholder = document.createElement('option');
     placeholder.value = '';
-    placeholder.textContent = 'Pilih jenis fasilitas';
+    placeholder.textContent = `Pilih ${field.label.toLowerCase()}`;
     input.append(placeholder);
-    field.options.forEach((option) => {
+    const hasCurrent = value && !field.options.includes(value);
+    const optionsList = hasCurrent ? [value, ...field.options] : field.options;
+    optionsList.forEach((option) => {
       const item = document.createElement('option');
       item.value = option;
       item.textContent = option;
@@ -299,7 +346,8 @@ function createField(field, value = '') {
     input.type = field.numeric ? 'number' : 'text';
     if (field.numeric) {
       input.min = '0';
-      input.step = 'any';
+      if (field.max != null) input.max = String(field.max);
+      input.step = field.integer ? '1' : (field.step || 'any');
     }
     input.value = value ?? '';
   }
@@ -312,20 +360,29 @@ function createField(field, value = '') {
   if (field.file) {
     const hint = document.createElement('small');
     hint.id = 'photo-hint';
-    hint.textContent = value ? 'Foto saat ini dipertahankan jika tidak memilih file baru.' : 'Format gambar umum seperti JPG atau PNG.';
+    hint.textContent = value ? 'Foto saat ini dipertahankan jika tidak memilih file baru.' : 'Format JPG/PNG/WebP. Memerlukan bucket Storage publik.';
     wrapper.append(hint);
-    if (value) {
+    if (value && String(value).trim().toLowerCase() !== 'images/default.jpg') {
       const imageUrl = getSafeImageUrl(value);
       if (imageUrl) {
         const preview = document.createElement('img');
         preview.src = imageUrl;
         preview.alt = 'Foto fasilitas saat ini';
         preview.className = 'editor-photo';
+        preview.addEventListener('error', () => preview.remove());
         wrapper.append(preview);
       }
     }
   }
   return wrapper;
+}
+
+function isCompatibleGeometryType(type) {
+  const expected = geometryTypes[activeTable];
+  if (type === expected) return true;
+  if (expected === 'LineString' && type === 'MultiLineString') return true;
+  if (expected === 'Polygon' && type === 'MultiPolygon') return true;
+  return false;
 }
 
 function updateGeometrySummary() {
@@ -336,7 +393,7 @@ function updateGeometrySummary() {
     return;
   }
 
-  if (geometry.getType() !== expectedType) {
+  if (!isCompatibleGeometryType(geometry.getType())) {
     geometrySummary.textContent = `Geometri tidak sesuai. Diperlukan ${expectedType}.`;
     return;
   }
@@ -351,7 +408,7 @@ function updateGeometrySummary() {
   }
   geometrySummary.textContent = draftGeometry
     ? `${expectedType} baru siap disimpan.`
-    : `${expectedType} saat ini akan dipertahankan.`;
+    : `${geometry.getType()} saat ini akan dipertahankan.`;
 }
 
 function stopDrawing() {
@@ -389,6 +446,26 @@ function startDrawing() {
   });
 }
 
+function getInitialFieldValue(feature, fieldName) {
+  if (!feature) return '';
+  const direct = feature.get(fieldName);
+  if (direct != null && direct !== '') return direct;
+  // Prefill with enriched fallback values when editing so form feels populated
+  const fallbackMap = {
+    kecamatan: '_kecamatan',
+    rating: '_rating',
+    jumlah_ulasan: '_jumlahUlasan',
+    kelas_rs: '_kelasRs',
+    alamat: '_alamat',
+    telepon: '_telepon',
+    deskripsi: '_deskripsi',
+    link_gmaps: '_gmapsUrl',
+    nama_area: '_displayName',
+  };
+  const fbKey = fallbackMap[fieldName];
+  return fbKey ? (feature.get(fbKey) ?? '') : '';
+}
+
 function openEditor(feature = null) {
   stopDrawing();
   editingFeature = feature;
@@ -396,7 +473,7 @@ function openEditor(feature = null) {
   drawSource.clear();
   fieldsElement.replaceChildren();
   fieldConfigs[activeTable].forEach((field) => {
-    fieldsElement.append(createField(field, feature?.get(field.name)));
+    fieldsElement.append(createField(field, getInitialFieldValue(feature, field.name)));
   });
   document.getElementById('editor-title').textContent = feature ? 'Edit data' : 'Tambah data';
   saveButton.textContent = feature ? 'Simpan perubahan' : 'Simpan data';
@@ -418,7 +495,7 @@ function closeEditor() {
 }
 
 function validateGeometry(geometry) {
-  if (!geometry || geometry.getType() !== geometryTypes[activeTable]) {
+  if (!geometry || !isCompatibleGeometryType(geometry.getType())) {
     throw new Error(`Geometri ${geometryTypes[activeTable]} wajib dipilih pada peta.`);
   }
 
@@ -448,6 +525,15 @@ function coordinateText(coordinate) {
   return `${longitude} ${latitude}`;
 }
 
+function serializeRing(ring) {
+  if (ring.length < 4) throw new Error('Ring polygon harus memiliki minimal empat titik.');
+  const points = ring.map(coordinateText);
+  if (points[0] !== points[points.length - 1]) {
+    points.push(points[0]);
+  }
+  return `(${points.join(', ')})`;
+}
+
 function serializeWkt(geometry) {
   if (geometry.type === 'Point') {
     return `POINT(${coordinateText(geometry.coordinates)})`;
@@ -456,19 +542,17 @@ function serializeWkt(geometry) {
     if (geometry.coordinates.length < 2) throw new Error('Garis harus memiliki minimal dua titik.');
     return `LINESTRING(${geometry.coordinates.map(coordinateText).join(', ')})`;
   }
+  if (geometry.type === 'MultiLineString') {
+    const lines = geometry.coordinates.map((line) => `(${line.map(coordinateText).join(', ')})`);
+    return `MULTILINESTRING(${lines.join(', ')})`;
+  }
   if (geometry.type === 'Polygon') {
-    if (!Array.isArray(geometry.coordinates) || geometry.coordinates.length === 0) {
-      throw new Error('Area harus memiliki minimal satu ring koordinat.');
-    }
-    const rings = geometry.coordinates.map((ring) => {
-      if (ring.length < 4) throw new Error('Ring polygon harus memiliki minimal empat titik.');
-      const points = ring.map(coordinateText);
-      if (points[0] !== points[points.length - 1]) {
-        throw new Error('Ring polygon harus tertutup.');
-      }
-      return `(${points.join(', ')})`;
-    });
+    const rings = geometry.coordinates.map(serializeRing);
     return `POLYGON(${rings.join(', ')})`;
+  }
+  if (geometry.type === 'MultiPolygon') {
+    const polys = geometry.coordinates.map((poly) => `(${poly.map(serializeRing).join(', ')})`);
+    return `MULTIPOLYGON(${polys.join(', ')})`;
   }
   throw new Error(`Tipe geometri tidak didukung: ${geometry.type}`);
 }
@@ -478,6 +562,7 @@ function getFormPayload() {
   for (const field of fieldConfigs[activeTable]) {
     if (field.file) continue;
     const input = editor.elements.namedItem(field.name);
+    if (!input) continue;
     const value = input.value.trim();
     if (field.required && !value) {
       input.focus();
@@ -485,9 +570,16 @@ function getFormPayload() {
     }
     if (field.numeric) {
       payload[field.name] = value === '' ? null : Number(value);
-      if (payload[field.name] !== null && (!Number.isFinite(payload[field.name]) || payload[field.name] < 0)) {
-        input.focus();
-        throw new Error(`${field.label} harus berupa angka nol atau lebih.`);
+      if (payload[field.name] !== null) {
+        if (!Number.isFinite(payload[field.name]) || payload[field.name] < 0) {
+          input.focus();
+          throw new Error(`${field.label} harus berupa angka nol atau lebih.`);
+        }
+        if (field.max != null && payload[field.name] > field.max) {
+          input.focus();
+          throw new Error(`${field.label} maksimal ${field.max}.`);
+        }
+        if (field.integer) payload[field.name] = Math.round(payload[field.name]);
       }
     } else {
       payload[field.name] = value || null;
@@ -499,6 +591,23 @@ function getFormPayload() {
     payload.foto = previousPhoto || null;
   }
   return payload;
+}
+
+function filterPayloadToExistingColumns(payload) {
+  const knownCols = tableColumnsDetected.get(activeTable);
+  if (!knownCols || knownCols.size === 0) {
+    return { filtered: payload, skippedColumns: [] };
+  }
+  const filtered = {};
+  const skippedColumns = [];
+  for (const [key, val] of Object.entries(payload)) {
+    if (knownCols.has(key)) {
+      filtered[key] = val;
+    } else if (val !== null && val !== '') {
+      skippedColumns.push(key);
+    }
+  }
+  return { filtered, skippedColumns };
 }
 
 async function requestSupabase(url, { method = 'GET', body, prefer } = {}) {
@@ -596,14 +705,16 @@ async function saveRecord(event) {
 
   try {
     const geometry = draftGeometry || editingFeature?.getGeometry();
-    const payload = getFormPayload();
-    payload[currentConfig().geometryColumn] = validateGeometry(geometry);
+    const rawPayload = getFormPayload();
+    rawPayload[currentConfig().geometryColumn] = validateGeometry(geometry);
 
     if (activeTable === 'spatial_point') {
       const photoInput = editor.elements.namedItem('foto');
-      const file = photoInput.files?.[0];
-      if (file) payload.foto = await uploadPhoto(file);
+      const file = photoInput?.files?.[0];
+      if (file) rawPayload.foto = await uploadPhoto(file);
     }
+
+    const { filtered: payload, skippedColumns } = filterPayloadToExistingColumns(rawPayload);
 
     const endpoint = recordEndpoint();
     const isEditing = Boolean(editingFeature);
@@ -620,7 +731,13 @@ async function saveRecord(event) {
     await reloadTable(currentConfig());
     closeEditor();
     renderTable();
-    setStatus(isEditing ? 'Perubahan berhasil disimpan.' : 'Data baru berhasil ditambahkan.', 'success');
+    const skipNote = skippedColumns.length
+      ? ` (Catatan: jalankan supabase_migration.sql untuk menyimpan kolom baru: ${skippedColumns.join(', ')})`
+      : '';
+    setStatus(
+      `${isEditing ? 'Perubahan berhasil disimpan.' : 'Data baru berhasil ditambahkan.'}${skipNote}`,
+      'success',
+    );
   } catch (error) {
     console.error('Gagal menyimpan data:', error);
     setStatus(error.message, 'error');
@@ -633,7 +750,7 @@ async function saveRecord(event) {
 
 async function deleteRecord(gid) {
   const feature = findFeature(gid);
-  const name = feature?.get('nama') || feature?.get('nama_jalan') || feature?.get('nama_area') || `ID ${gid}`;
+  const name = feature?.get('nama') || feature?.get('nama_jalan') || feature?.get('_displayName') || `ID ${gid}`;
   if (!window.confirm(`Hapus "${name}"? Tindakan ini tidak dapat dibatalkan.`)) return;
 
   setStatus('Menghapus data...');
@@ -731,7 +848,7 @@ tableBody.addEventListener('click', (event) => {
   }
 
   if (button.dataset.action === 'view') {
-    focusFeature(feature);
+    focusFeatureOnMap(feature);
   } else if (button.dataset.action === 'edit') {
     openEditor(feature);
   } else if (button.dataset.action === 'delete') {

@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#123c43" />
-  <title>WebGIS Fasilitas Kesehatan</title>
+  <title>WebGIS Fasilitas Kesehatan Pekanbaru</title>
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="#map" aria-label="WebGIS Fasilitas Kesehatan">
+    <a class="brand" href="#map" aria-label="WebGIS Fasilitas Kesehatan Pekanbaru">
       <span class="brand-mark" aria-hidden="true">+</span>
-      <span>WebGIS <b>Faskes</b></span>
+      <span>WebGIS <b>Faskes</b> <small class="brand-city">Pekanbaru</small></span>
     </a>
     <button id="nav-toggle" class="nav-toggle" type="button" aria-label="Buka navigasi" aria-expanded="false">
       <span></span><span></span><span></span>
@@ -18,74 +18,362 @@
     <nav id="primary-nav" class="primary-nav" aria-label="Navigasi utama">
       <a href="#home" data-page="home">Beranda</a>
       <a href="#map" data-page="map">Peta</a>
+      <a href="#dashboard" data-page="dashboard">Dashboard</a>
       <a href="#manage" data-page="manage">Kelola Data</a>
       <a href="#about" data-page="about">Tentang</a>
     </nav>
   </header>
 
   <main>
+    <!-- BERANDA -->
     <section id="home-page" class="page-view home-page" hidden>
       <div class="home-content">
-        <p class="eyebrow">SISTEM INFORMASI GEOGRAFIS</p>
-        <h1>Kenali sebaran fasilitas kesehatan dan akses jalannya.</h1>
+        <p class="eyebrow">SISTEM INFORMASI GEOGRAFIS • KOTA PEKANBARU</p>
+        <h1>Pemetaan & Analisis Spasial Fasilitas Kesehatan Per Wilayah.</h1>
         <p class="home-description">
-          WebGIS untuk melihat fasilitas kesehatan, jaringan jalan, dan zona pelayanan secara interaktif.
-          Data spasial dikelola langsung melalui Supabase.
+          WebGIS interaktif untuk memetakan sebaran Rumah Sakit, Klinik, dan Apotek di Kota Pekanbaru
+          lengkap dengan rating bintang, tautan Google Maps, klasifikasi Zona Kecamatan, clustering spasial,
+          rekomendasi fasilitas terbaik, serta manajemen data real-time melalui Supabase PostGIS.
         </p>
         <div class="home-actions">
-          <a class="button button-primary" href="#map">Jelajahi Peta</a>
+          <a class="button button-primary" href="#map">Jelajahi Peta Interaktif</a>
+          <a class="button button-secondary" href="#dashboard">Lihat Dashboard Wilayah</a>
           <a class="button button-secondary" href="#manage">Kelola Data</a>
         </div>
-        <div class="home-facts" aria-label="Data yang tersedia">
-          <div><b>Fasilitas kesehatan</b><span>Apotek, rumah sakit, dan klinik</span></div>
-          <div><b>Jaringan jalan</b><span>Informasi kondisi dan aksesibilitas</span></div>
-          <div><b>Zona layanan</b><span>Area dan jangkauan pelayanan</span></div>
+        <div id="home-live-stats" class="home-facts" aria-label="Ringkasan data spasial">
+          <div>
+            <b id="home-stat-faskes">Fasilitas Kesehatan</b>
+            <span>Rumah Sakit, Klinik, dan Apotek dengan ikon &amp; rating bintang berbeda</span>
+          </div>
+          <div>
+            <b id="home-stat-wilayah">Zona Kecamatan &amp; Klasifikasi</b>
+            <span>Indeks layanan kesehatan per wilayah (Tinggi, Sedang, Rendah)</span>
+          </div>
+          <div>
+            <b id="home-stat-analisis">Analisis Spasial</b>
+            <span>Clustering titik, rekomendasi faskes terdekat, dan prioritas wilayah</span>
+          </div>
         </div>
       </div>
     </section>
 
+    <!-- PETA INTERAKTIF -->
     <section id="map-page" class="page-view map-page" hidden>
-      <div id="map" class="map"></div>
-      <fieldset id="layer-filter" aria-label="Filter peta">
-        <legend>Filter Peta</legend>
-        <div class="filter-group">
-          <p class="filter-heading">Jenis Fasilitas</p>
-          <label><input type="checkbox" data-facility-type="apotek" checked /> Apotek</label>
-          <label><input type="checkbox" data-facility-type="rumah sakit" checked /> Rumah Sakit</label>
-          <label><input type="checkbox" data-facility-type="klinik" checked /> Klinik</label>
+      <aside id="map-sidebar" class="map-sidebar" aria-label="Kontrol dan filter peta">
+        <div class="sidebar-header">
+          <div>
+            <p class="eyebrow">KONTROL PETA</p>
+            <h2>Eksplorasi Faskes</h2>
+          </div>
+          <button id="sidebar-close" class="icon-button sidebar-mobile-only" type="button" aria-label="Tutup panel peta">×</button>
         </div>
-        <details>
-          <summary>Layer pendukung</summary>
-          <label><input type="checkbox" data-layer="spatial_polyline" checked /> Jalan</label>
-          <label><input type="checkbox" data-layer="spatial_polygon" checked /> Zona layanan</label>
-        </details>
-      </fieldset>
-      <div id="data-status" role="status" aria-live="polite"></div>
-      <div id="popup" class="ol-popup">
-        <a href="#" id="popup-closer" class="ol-popup-closer" aria-label="Tutup popup"></a>
-        <div id="popup-content"></div>
+
+        <div class="sidebar-scroll">
+          <!-- Filter Pencarian -->
+          <div class="sidebar-section">
+            <label class="sidebar-section-title" for="map-search">PENCARIAN FASILITAS</label>
+            <div class="search-box">
+              <input
+                id="map-search"
+                type="search"
+                placeholder="Cari RS, klinik, apotek, alamat..."
+                autocomplete="off"
+              />
+            </div>
+            <div id="map-search-results" class="search-results" hidden></div>
+          </div>
+
+          <!-- Layer Data -->
+          <div class="sidebar-section">
+            <p class="sidebar-section-title">LAYER DATA</p>
+            <label class="check-row">
+              <span class="check-left">
+                <input type="checkbox" data-layer="spatial_point" checked />
+                <span>Titik fasilitas</span>
+              </span>
+              <span id="count-layer-point" class="count-pill">0</span>
+            </label>
+            <label class="check-row">
+              <span class="check-left">
+                <input type="checkbox" data-layer="spatial_polyline" checked />
+                <span>Jalur akses jalan</span>
+              </span>
+              <span id="count-layer-polyline" class="count-pill">0</span>
+            </label>
+            <label class="check-row">
+              <span class="check-left">
+                <input type="checkbox" data-layer="spatial_polygon" checked />
+                <span>Zona kecamatan</span>
+              </span>
+              <span id="count-layer-polygon" class="count-pill">0</span>
+            </label>
+          </div>
+
+          <!-- Kategori Fasilitas dengan ikon berbeda & angka jumlah -->
+          <div class="sidebar-section">
+            <p class="sidebar-section-title">KATEGORI FASILITAS</p>
+            <label class="check-row">
+              <span class="check-left">
+                <input type="checkbox" data-facility-type="rumah sakit" checked />
+                <img id="filter-icon-rs" class="mini-pin-icon" alt="" />
+                <span>Rumah Sakit</span>
+              </span>
+              <span id="count-cat-rs" class="count-pill count-rs">0</span>
+            </label>
+            <label class="check-row">
+              <span class="check-left">
+                <input type="checkbox" data-facility-type="klinik" checked />
+                <img id="filter-icon-klinik" class="mini-pin-icon" alt="" />
+                <span>Klinik</span>
+              </span>
+              <span id="count-cat-klinik" class="count-pill count-klinik">0</span>
+            </label>
+            <label class="check-row">
+              <span class="check-left">
+                <input type="checkbox" data-facility-type="apotek" checked />
+                <img id="filter-icon-apotek" class="mini-pin-icon" alt="" />
+                <span>Apotek</span>
+              </span>
+              <span id="count-cat-apotek" class="count-pill count-apotek">0</span>
+            </label>
+          </div>
+
+          <!-- Filter Per Wilayah & Atribut -->
+          <div class="sidebar-section">
+            <div class="section-title-row">
+              <p class="sidebar-section-title">FILTER WILAYAH &amp; RATING</p>
+              <button id="reset-map-filters" class="link-button" type="button">Reset</button>
+            </div>
+            <label class="sidebar-select-label">
+              <span>Wilayah / Kecamatan</span>
+              <select id="filter-kecamatan">
+                <option value="">Semua kecamatan</option>
+              </select>
+            </label>
+            <div class="sidebar-two-col">
+              <label class="sidebar-select-label">
+                <span>Rating Minimal</span>
+                <select id="filter-rating">
+                  <option value="0">Semua rating</option>
+                  <option value="4.5">★ 4.5 ke atas</option>
+                  <option value="4.0">★ 4.0 ke atas</option>
+                  <option value="3.5">★ 3.5 ke atas</option>
+                </select>
+              </label>
+              <label class="sidebar-select-label">
+                <span>Jam Layanan</span>
+                <select id="filter-jam">
+                  <option value="">Semua jam</option>
+                  <option value="24 Jam">24 Jam</option>
+                  <option value="Normal">Normal</option>
+                  <option value="Terbatas">Terbatas</option>
+                </select>
+              </label>
+            </div>
+            <div id="wilayah-summary-card" class="wilayah-mini-card" hidden></div>
+          </div>
+
+          <!-- Analisis Spasial -->
+          <div class="sidebar-section analysis-section">
+            <p class="sidebar-section-title">ANALISIS SPASIAL</p>
+
+            <!-- 1. Clustering -->
+            <div class="analysis-block">
+              <label class="check-row">
+                <span class="check-left">
+                  <input id="toggle-clustering" type="checkbox" />
+                  <span><b>Clustering titik</b></span>
+                </span>
+                <span class="badge-chip">Cluster</span>
+              </label>
+              <div id="cluster-controls" class="cluster-controls" hidden>
+                <div class="range-row">
+                  <span>Radius klaster</span>
+                  <strong id="cluster-distance-label">48 px</strong>
+                </div>
+                <input id="cluster-distance" type="range" min="25" max="100" value="48" />
+              </div>
+            </div>
+
+            <!-- 2. Klasifikasi Zona Kecamatan -->
+            <div class="analysis-block">
+              <label class="check-row">
+                <span class="check-left">
+                  <input id="toggle-classification" type="checkbox" checked />
+                  <span><b>Klasifikasi Zona Kecamatan</b></span>
+                </span>
+                <span class="badge-chip">Skor</span>
+              </label>
+              <div id="classification-summary" class="classification-pills"></div>
+            </div>
+
+            <!-- 3. Rekomendasi Faskes Terdekat & Terbaik -->
+            <div class="analysis-block">
+              <p class="analysis-subtitle">Rekomendasi Faskes Terbaik</p>
+              <p class="analysis-hint">Pilih lokasi di peta atau gunakan GPS untuk mencari fasilitas terdekat dengan skor terbaik (jarak + rating + layanan).</p>
+              <label class="sidebar-select-label">
+                <span>Target kategori</span>
+                <select id="rec-facility-type">
+                  <option value="all">Semua Fasilitas</option>
+                  <option value="rumah sakit">Rumah Sakit</option>
+                  <option value="klinik">Klinik</option>
+                  <option value="apotek">Apotek</option>
+                </select>
+              </label>
+              <div class="rec-buttons">
+                <button id="rec-pick-map" class="button button-primary button-small" type="button">Pilih Titik di Peta</button>
+                <button id="rec-use-gps" class="button button-secondary button-small" type="button">Lokasi Saya</button>
+                <button id="rec-clear" class="button button-secondary button-small" type="button" hidden>Bersihkan</button>
+              </div>
+              <div id="rec-status" class="rec-status"></div>
+              <div id="rec-results" class="rec-results"></div>
+            </div>
+          </div>
+
+          <!-- Legenda -->
+          <div class="sidebar-section legend-section">
+            <p class="sidebar-section-title">LEGENDA</p>
+            <div class="legend-grid">
+              <div class="legend-item"><img id="legend-icon-rs" class="mini-pin-icon" alt="" /><span>Rumah Sakit</span></div>
+              <div class="legend-item"><img id="legend-icon-klinik" class="mini-pin-icon" alt="" /><span>Klinik</span></div>
+              <div class="legend-item"><img id="legend-icon-apotek" class="mini-pin-icon" alt="" /><span>Apotek</span></div>
+              <div class="legend-item"><span class="legend-swatch swatch-high"></span><span>Zona Tinggi (≥ 70)</span></div>
+              <div class="legend-item"><span class="legend-swatch swatch-mid"></span><span>Zona Sedang (50–69)</span></div>
+              <div class="legend-item"><span class="legend-swatch swatch-low"></span><span>Zona Rendah (&lt; 50)</span></div>
+              <div class="legend-item"><span class="legend-line line-arteri"></span><span>Jalan Arteri / Tinggi</span></div>
+              <div class="legend-item"><span class="legend-line line-kolektor"></span><span>Jalan Kolektor</span></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="map-stage">
+        <button id="sidebar-open" class="sidebar-fab sidebar-mobile-only" type="button">
+          Filter &amp; Analisis
+        </button>
+        <div id="map" class="map"></div>
+        <div id="data-status" role="status" aria-live="polite"></div>
+        <div id="popup" class="map-detail-card" hidden role="dialog" aria-label="Detail informasi objek peta">
+          <button type="button" id="popup-closer" class="detail-card-closer" aria-label="Tutup panel detail">×</button>
+          <div id="popup-content"></div>
+        </div>
       </div>
     </section>
 
+    <!-- DASHBOARD -->
+    <section id="dashboard-page" class="page-view dashboard-page" hidden>
+      <div class="dashboard-shell">
+        <div class="dashboard-topbar">
+          <div>
+            <p class="eyebrow">ANALITIK &amp; MONITORING PER WILAYAH</p>
+            <h1>Dashboard Fasilitas Kesehatan Pekanbaru</h1>
+            <p class="dashboard-subtitle">Ringkasan sebaran fasilitas, peringkat rating rumah sakit, klasifikasi Zona Kecamatan, dan rekomendasi pengembangan wilayah.</p>
+          </div>
+          <div class="dashboard-controls">
+            <label class="dashboard-filter-label">
+              <span>Filter Wilayah</span>
+              <select id="dashboard-kecamatan-filter">
+                <option value="">Semua Kecamatan</option>
+              </select>
+            </label>
+            <button id="dashboard-refresh" class="button button-secondary" type="button">Muat Ulang Data</button>
+            <a class="button button-primary" href="#map">Buka Peta</a>
+          </div>
+        </div>
+
+        <div id="dashboard-kpis" class="kpi-grid"></div>
+
+        <div class="dashboard-grid-two">
+          <article class="dash-card">
+            <div class="dash-card-head">
+              <div>
+                <p class="eyebrow">PROPORSI KATEGORI</p>
+                <h2>Komposisi Fasilitas Kesehatan</h2>
+              </div>
+            </div>
+            <div id="dash-category-chart" class="category-chart-wrap"></div>
+          </article>
+
+          <article class="dash-card">
+            <div class="dash-card-head">
+              <div>
+                <p class="eyebrow">SEBARAN PER WILAYAH</p>
+                <h2>Fasilitas per Kecamatan</h2>
+              </div>
+              <span class="dash-hint">Klik kecamatan untuk melihat di peta</span>
+            </div>
+            <div id="dash-wilayah-chart" class="wilayah-bars"></div>
+          </article>
+        </div>
+
+        <article class="dash-card">
+          <div class="dash-card-head">
+            <div>
+              <p class="eyebrow">ANALISIS SPASIAL • KLASIFIKASI</p>
+              <h2>Indeks Layanan Zona Kecamatan</h2>
+            </div>
+            <span class="dash-hint">Skor komposit 5 parameter (0–100)</span>
+          </div>
+          <div id="dash-zone-cards" class="zone-cards-grid"></div>
+        </article>
+
+        <div class="dashboard-grid-two">
+          <article class="dash-card">
+            <div class="dash-card-head">
+              <div>
+                <p class="eyebrow">PERINGKAT KUALITAS</p>
+                <h2>Rumah Sakit &amp; Fasilitas Rating Tertinggi</h2>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="records-table">
+                <thead>
+                  <tr>
+                    <th>Fasilitas</th>
+                    <th>Kecamatan</th>
+                    <th>Rating</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="dash-top-rated-body"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="dash-card">
+            <div class="dash-card-head">
+              <div>
+                <p class="eyebrow">ANALISIS SPASIAL • REKOMENDASI</p>
+                <h2>Prioritas Pengembangan Wilayah &amp; Akses Jalan</h2>
+              </div>
+            </div>
+            <div id="dash-recommendations" class="priority-list"></div>
+            <div id="dash-road-summary" class="road-summary-strip"></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- KELOLA DATA -->
     <section id="manage-page" class="page-view manage-page" hidden>
       <div class="management-layout">
         <section class="management-panel" aria-label="Manajemen data">
           <div class="management-heading">
-            <p class="eyebrow">DATA SPASIAL</p>
+            <p class="eyebrow">DATA SPASIAL SUPABASE</p>
             <h1>Kelola Data</h1>
-            <p>Tambah, cari, perbarui, dan hapus data fasilitas serta layer pendukung.</p>
+            <p>Tambah, cari, perbarui rating/deskripsi, dan hapus data fasilitas, jalan, serta Zona Kecamatan.</p>
           </div>
           <div id="data-tabs" class="data-tabs" role="tablist" aria-label="Jenis data">
             <button type="button" role="tab" data-table="spatial_point" aria-selected="true">Fasilitas</button>
             <button type="button" role="tab" data-table="spatial_polyline" aria-selected="false">Jalan</button>
-            <button type="button" role="tab" data-table="spatial_polygon" aria-selected="false">Area/Zona</button>
+            <button type="button" role="tab" data-table="spatial_polygon" aria-selected="false">Zona Kecamatan</button>
           </div>
           <div id="management-status" class="management-status" role="status" aria-live="polite"></div>
           <div id="records-view">
             <div class="table-toolbar">
               <label class="search-label">
                 <span class="visually-hidden">Cari data</span>
-                <input id="record-search" type="search" placeholder="Cari data..." autocomplete="off" />
+                <input id="record-search" type="search" placeholder="Cari nama, kecamatan, alamat..." autocomplete="off" />
               </label>
               <button id="refresh-records" class="button button-secondary" type="button">Muat ulang</button>
               <button id="add-record" class="button button-primary" type="button">+ Tambah data</button>
@@ -130,29 +418,50 @@
           <div id="manage-map" class="manage-map"></div>
           <div class="map-instructions">
             <b>Pilih geometri pada peta</b>
-            <span>Gunakan tombol di formulir untuk mulai memilih titik atau menggambar garis/area.</span>
+            <span>Gunakan tombol di formulir untuk memilih titik atau menggambar garis/poligon Zona Kecamatan.</span>
           </div>
         </section>
       </div>
     </section>
 
+    <!-- TENTANG -->
     <section id="about-page" class="page-view about-page" hidden>
       <div class="about-content">
         <p class="eyebrow">TENTANG SISTEM</p>
-        <h1>Informasi spasial untuk layanan kesehatan.</h1>
+        <h1>WebGIS Fasilitas Kesehatan &amp; Analisis Spasial Kota Pekanbaru.</h1>
         <p>
-          WebGIS ini menyajikan fasilitas kesehatan, jaringan jalan, dan zona layanan dalam satu peta
-          interaktif. Data dikelola dengan PostgreSQL/PostGIS melalui Supabase, lalu divisualisasikan
-          menggunakan OpenLayers.
+          Sistem ini menyajikan pemetaan interaktif Rumah Sakit, Klinik, dan Apotek beserta jaringan jalan
+          akses dan klasifikasi <b>Zona Kecamatan</b>. Data spasial dikelola menggunakan PostgreSQL/PostGIS
+          melalui Supabase dan divisualisasikan dengan OpenLayers.
         </p>
+        <div class="about-methods">
+          <div>
+            <b>1. Clustering Spasial</b>
+            <p>Mengelompokkan titik fasilitas berdekatan secara dinamis dengan <code>ol/source/Cluster</code> untuk membaca konsentrasi layanan di tingkat kota maupun kecamatan.</p>
+          </div>
+          <div>
+            <b>2. Klasifikasi Zona Kecamatan</b>
+            <p>Menghitung skor komposit (0–100) berdasarkan 5 parameter: keragaman faskes, ketersediaan RS 24 jam, rata-rata rating, kelengkapan layanan, dan aksesibilitas jalan.</p>
+          </div>
+          <div>
+            <b>3. Rekomendasi Spasial</b>
+            <p>Menentukan 5 fasilitas terbaik dari titik pilihan pengguna dengan pembobotan jarak Haversine (45%), rating bintang (25%), kapasitas/kelengkapan (20%), dan jam layanan (10%).</p>
+          </div>
+        </div>
         <div class="technology-list">
-          <span>OpenLayers</span><span>Supabase</span><span>PostgreSQL + PostGIS</span><span>GeoJSON</span>
+          <span>OpenLayers</span>
+          <span>Supabase PostGIS</span>
+          <span>GeoJSON &amp; EWKT</span>
+          <span>Spatial Clustering</span>
+          <span>Multi-Criteria Classification</span>
+          <span>Google Maps Integration</span>
         </div>
       </div>
     </section>
   </main>
 
   <script type="module" src="./main.js"></script>
+  <script type="module" src="./dashboard.js"></script>
   <script type="module" src="./management.js"></script>
 </body>
 </html>

@@ -610,6 +610,14 @@ function filterPayloadToExistingColumns(payload) {
   return { filtered, skippedColumns };
 }
 
+function getNextSourceId() {
+  const maxSourceId = featuresForActiveTable().reduce((max, feature) => {
+    const sourceId = Number(feature.get('source_id'));
+    return Number.isSafeInteger(sourceId) ? Math.max(max, sourceId) : max;
+  }, 0);
+  return maxSourceId + 1;
+}
+
 async function requestSupabase(url, { method = 'GET', body, prefer } = {}) {
   const supabase = getSupabaseConfig();
   if (!supabase) {
@@ -705,8 +713,12 @@ async function saveRecord(event) {
 
   try {
     const geometry = draftGeometry || editingFeature?.getGeometry();
+    const isEditing = Boolean(editingFeature);
     const rawPayload = getFormPayload();
     rawPayload[currentConfig().geometryColumn] = validateGeometry(geometry);
+    if (!isEditing && currentConfig().fields.includes('source_id')) {
+      rawPayload.source_id = getNextSourceId();
+    }
 
     if (activeTable === 'spatial_point') {
       const photoInput = editor.elements.namedItem('foto');
@@ -717,7 +729,6 @@ async function saveRecord(event) {
     const { filtered: payload, skippedColumns } = filterPayloadToExistingColumns(rawPayload);
 
     const endpoint = recordEndpoint();
-    const isEditing = Boolean(editingFeature);
     if (isEditing) {
       endpoint.searchParams.set(currentConfig().idColumn, `eq.${editingFeature.get(currentConfig().idColumn)}`);
     }
